@@ -1,7 +1,7 @@
 // Go SDK integration tests — 54 tests
 // Covers: SMS (1-6), MMS (7-17), Email (18-22), Webhook (23-29), Contact (30-31),
 // Brands (32-36), Campaigns (37-42), ContactValidator (43-46), Negative cases (47-52),
-// SMS Templates (53-54)
+// SMS Templates (53-54, dedicated template account)
 //
 // Test results use three states:
 //
@@ -160,7 +160,7 @@ func runAll() int {
 		"CCAI_TEST_FIRST_NAME", "CCAI_TEST_LAST_NAME",
 		"CCAI_TEST_FIRST_NAME_2", "CCAI_TEST_LAST_NAME_2",
 		"CCAI_TEST_FIRST_NAME_3", "CCAI_TEST_LAST_NAME_3",
-		"WEBHOOK_URL", "CCAI_TEST_TEMPLATE_ID",
+		"WEBHOOK_URL",
 	}
 	var missing []string
 	for _, key := range requiredEnv {
@@ -187,7 +187,14 @@ func runAll() int {
 	lastName2 := os.Getenv("CCAI_TEST_LAST_NAME_2")
 	firstName3 := os.Getenv("CCAI_TEST_FIRST_NAME_3")
 	lastName3 := os.Getenv("CCAI_TEST_LAST_NAME_3")
-	templateID, _ := strconv.ParseInt(os.Getenv("CCAI_TEST_TEMPLATE_ID"), 10, 64)
+	var templateID int64
+	var hasTemplateID bool
+	if v := os.Getenv("CCAI_TEST_TEMPLATE_ID"); v != "" {
+		templateID, _ = strconv.ParseInt(v, 10, 64)
+		hasTemplateID = true
+	}
+	templateClientID := os.Getenv("CCAI_TEMPLATE_CLIENT_ID")
+	templateAPIKey := os.Getenv("CCAI_TEMPLATE_API_KEY")
 
 	// Unique per-run suffix so parallel SDK runs don't collide on the same webhook URL
 	runID := fmt.Sprintf("go-%d", time.Now().Unix())
@@ -1166,12 +1173,31 @@ func runAll() int {
 
 	fmt.Println("\n--- SMS Templates ---")
 
+	// Templates run against a separate, dedicated account (CCAI_TEMPLATE_CLIENT_ID/
+	// API_KEY): the main test account can't have template usage configured, since
+	// that starts requiring a templateId on every campaign — including the plain
+	// SMS/MMS/Email sends tested above.
+	templateClient := func() (*ccai.Client, error) {
+		if templateClientID == "" || templateAPIKey == "" || !hasTemplateID {
+			return nil, skipTest("CCAI_TEMPLATE_CLIENT_ID/CCAI_TEMPLATE_API_KEY/CCAI_TEST_TEMPLATE_ID not set")
+		}
+		return ccai.NewClient(ccai.Config{
+			ClientID:           templateClientID,
+			APIKey:             templateAPIKey,
+			UseTestEnvironment: os.Getenv("CCAI_BASE_URL") == "",
+		})
+	}
+
 	run("53 SMS.SendWithTemplate", func() error {
+		tc, err := templateClient()
+		if err != nil {
+			return err
+		}
 		accounts := []sms.Account{
 			{FirstName: firstName1, LastName: lastName1, Phone: phone1},
 			{FirstName: firstName2, LastName: lastName2, Phone: phone2},
 		}
-		resp, err := client.SMS.SendWithTemplate(accounts, templateID, "Go Template Test", "", nil)
+		resp, err := tc.SMS.SendWithTemplate(accounts, templateID, "Go Template Test", "", nil)
 		if err != nil {
 			return err
 		}
@@ -1179,7 +1205,11 @@ func runAll() int {
 	})
 
 	run("54 SMS.SendSingleWithTemplate", func() error {
-		resp, err := client.SMS.SendSingleWithTemplate(firstName1, lastName1, phone1, templateID, "Go Single Template Test", "", nil)
+		tc, err := templateClient()
+		if err != nil {
+			return err
+		}
+		resp, err := tc.SMS.SendSingleWithTemplate(firstName1, lastName1, phone1, templateID, "Go Single Template Test", "", nil)
 		if err != nil {
 			return err
 		}
