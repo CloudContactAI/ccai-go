@@ -331,3 +331,75 @@ func contains(s, substr string) bool {
 			return false
 		}())
 }
+
+func TestSendToContact(t *testing.T) {
+	var gotPath, gotAuth string
+	var gotBody map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		gotAuth = r.Header.Get("Authorization")
+		if r.Method != http.MethodPost {
+			t.Errorf("unexpected method: %s", r.Method)
+		}
+		json.NewDecoder(r.Body).Decode(&gotBody)
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]interface{}{"id": 99, "status": "SENT"})
+	}))
+	defer server.Close()
+
+	svc := sms.NewService(&testutil.TestClient{BaseURL: server.URL, FilesURL: server.URL})
+	res, err := svc.SendToContact("contact 1/x", "Hi there", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotPath != "/v2/messages/contact/contact%201%2Fx/send" {
+		t.Errorf("unexpected path: %s", gotPath)
+	}
+	if gotAuth != "Bearer test-key" {
+		t.Errorf("unexpected auth header: %s", gotAuth)
+	}
+	if gotBody["message"] != "Hi there" {
+		t.Errorf("unexpected body: %v", gotBody)
+	}
+	if _, ok := gotBody["pictureFileKey"]; ok {
+		t.Errorf("pictureFileKey must be omitted when empty")
+	}
+	if res.GetID() != "99" || res.Status != "SENT" {
+		t.Errorf("unexpected response: %+v", res)
+	}
+
+	if _, err := svc.SendToContact("c1", "MMS", "client/campaign/pic.png"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotBody["pictureFileKey"] != "client/campaign/pic.png" {
+		t.Errorf("pictureFileKey not sent: %v", gotBody)
+	}
+}
+
+func TestSendToContactValidationAndErrors(t *testing.T) {
+	calls := 0
+	status := http.StatusNotFound
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(status)
+		w.Write([]byte(`{"error":"not found"}`))
+	}))
+	defer server.Close()
+
+	svc := sms.NewService(&testutil.TestClient{BaseURL: server.URL, FilesURL: server.URL})
+	if _, err := svc.SendToContact("", "msg", ""); err == nil {
+		t.Error("expected error for empty contact ID")
+	}
+	if _, err := svc.SendToContact("c1", "", ""); err == nil {
+		t.Error("expected error for empty message")
+	}
+	if calls != 0 {
+		t.Errorf("no HTTP call expected for invalid input, got %d", calls)
+	}
+	for _, code := range []int{http.StatusNotFound, http.StatusBadRequest, http.StatusUpgradeRequired} {
+		status = code
+		if _, err := svc.SendToContact("c1", "msg", ""); err == nil {
+			t.Errorf("expected error for status %d", code)
+		}
+	}
+}

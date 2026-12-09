@@ -1,7 +1,7 @@
-// Go SDK integration tests — 54 tests
+// Go SDK integration tests — 58 tests
 // Covers: SMS (1-6), MMS (7-17), Email (18-22), Webhook (23-29), Contact (30-31),
 // Brands (32-36), Campaigns (37-42), ContactValidator (43-46), Negative cases (47-52),
-// SMS Templates (53-54)
+// SMS Templates (53-54), Contact sends (55-58)
 //
 // Test results use three states:
 //
@@ -1184,6 +1184,64 @@ func runAll() int {
 			return err
 		}
 		return assertSMSResponse(resp)
+	})
+
+	// ─────────────────────────────────────────────────────────────────────────
+	// CONTACT SENDS (55-58)
+	// ─────────────────────────────────────────────────────────────────────────
+	contactID := os.Getenv("CCAI_TEST_CONTACT_ID")
+
+	run("55 SMS.SendToContact", func() error {
+		if contactID == "" {
+			return skipTest("CCAI_TEST_CONTACT_ID not set")
+		}
+		resp, err := client.SMS.SendToContact(contactID, "Hello contact from Go SDK!", "")
+		if err != nil {
+			return err
+		}
+		return assertSMSResponse(resp)
+	})
+
+	run("56 SMS.SendToContact (MMS)", func() error {
+		if contactID == "" {
+			return skipTest("CCAI_TEST_CONTACT_ID not set")
+		}
+		if signedURLResp == nil || !uploadOk {
+			return skipTest("dependency tests 07/08 failed")
+		}
+		resp, err := client.SMS.SendToContact(contactID, "MMS to contact from Go SDK!", signedURLResp.FileKey)
+		if err != nil {
+			return err
+		}
+		return assertSMSResponse(resp)
+	})
+
+	run("57 Email.GetSenders", func() error {
+		senders, err := client.Email.GetSenders()
+		if err != nil {
+			return err
+		}
+		if len(senders) == 0 {
+			return fmt.Errorf("no senders returned")
+		}
+		if senders[0].SenderEmail == "" {
+			return fmt.Errorf("sender has no senderEmail")
+		}
+		return nil
+	})
+
+	run("58 Email.SendToContact", func() error {
+		if contactID == "" {
+			return skipTest("CCAI_TEST_CONTACT_ID not set")
+		}
+		resp, err := client.Email.SendToContact(contactID, "Go SDK contact email", "<p>Hello contact from Go SDK!</p>", "", "", "")
+		if err != nil {
+			return err
+		}
+		if resp.MessageID == 0 {
+			return fmt.Errorf("response has no messageId")
+		}
+		return nil
 	})
 
 	// ─────────────────────────────────────────────────────────────────────────

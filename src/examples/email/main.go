@@ -51,6 +51,35 @@ func main() {
 	if err != nil {
 		log.Printf("Error sending email campaign: %v", err)
 	}
+
+	// Example 3: Send a single email to an existing contact
+	fmt.Println("Sending email to contact...")
+	err = sendEmailToContact(client)
+	if err != nil {
+		log.Printf("Error sending email to contact: %v", err)
+	}
+}
+
+// sendEmailToContact demonstrates GetSenders and SendToContact
+func sendEmailToContact(client *ccai.Client) error {
+	senders, err := client.Email.GetSenders()
+	if err != nil {
+		return fmt.Errorf("failed to get senders: %w", err)
+	}
+	for _, s := range senders {
+		fmt.Printf("Sender: %s <%s> default=%v\n", s.SenderName, s.SenderEmail, s.Default)
+	}
+
+	contactID := os.Getenv("CCAI_TEST_CONTACT_ID")
+	if contactID == "" {
+		return fmt.Errorf("CCAI_TEST_CONTACT_ID is required")
+	}
+	response, err := client.Email.SendToContact(contactID, "Hello from the Go SDK", "<p>This email was sent to a single contact.</p>", "", "", "")
+	if err != nil {
+		return fmt.Errorf("failed to send email to contact: %w", err)
+	}
+	fmt.Printf("Email queued: message %d (%s)\n", response.MessageID, response.Status)
+	return nil
 }
 
 // sendSingleEmail demonstrates sending a single email

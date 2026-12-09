@@ -7,6 +7,7 @@ package email
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 // ClientInterface defines the interface that the CCAI client must implement
@@ -162,4 +163,56 @@ func (s *Service) SendCampaign(campaign *EmailCampaign, options *EmailOptions) (
 	}
 
 	return &response, nil
+}
+
+
+func (s *Service) contactHeaders() map[string]string {
+	return map[string]string{
+		"AccountId": s.client.GetClientID(),
+		"ClientId":  s.client.GetClientID(),
+	}
+}
+
+// SendToContact sends a single email to an existing contact using the account's default campaign.
+// senderEmail, senderName and replyEmail are optional (pass "" to use the account defaults).
+func (s *Service) SendToContact(contactID, subject, message, senderEmail, senderName, replyEmail string) (*ContactEmailResponse, error) {
+	if contactID == "" {
+		return nil, fmt.Errorf("contact ID is required")
+	}
+	if subject == "" {
+		return nil, fmt.Errorf("subject is required")
+	}
+	if message == "" {
+		return nil, fmt.Errorf("message content is required")
+	}
+	endpoint := fmt.Sprintf("/contacts/%s/send", url.PathEscape(contactID))
+	body := ContactEmailRequest{
+		Subject:     subject,
+		Message:     message,
+		SenderEmail: senderEmail,
+		SenderName:  senderName,
+		ReplyEmail:  replyEmail,
+	}
+	responseData, err := s.client.CustomRequest("POST", endpoint, body, s.client.GetEmailBaseURL(), s.contactHeaders())
+	if err != nil {
+		return nil, fmt.Errorf("failed to send email to contact: %w", err)
+	}
+	var response ContactEmailResponse
+	if err := json.Unmarshal(responseData, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	return &response, nil
+}
+
+// GetSenders lists the senders available for the account.
+func (s *Service) GetSenders() ([]EmailSender, error) {
+	responseData, err := s.client.CustomRequest("GET", "/contacts/senders", nil, s.client.GetEmailBaseURL(), s.contactHeaders())
+	if err != nil {
+		return nil, fmt.Errorf("failed to get senders: %w", err)
+	}
+	var senders []EmailSender
+	if err := json.Unmarshal(responseData, &senders); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	return senders, nil
 }
