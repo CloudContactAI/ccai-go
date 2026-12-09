@@ -30,6 +30,12 @@ type Campaign struct {
 	TemplateID  *int64    `json:"templateId,omitempty"`
 }
 
+// ContactMessageRequest is the request body for sending a single message to an existing contact.
+type ContactMessageRequest struct {
+	Message        string `json:"message"`
+	PictureFileKey string `json:"pictureFileKey,omitempty"`
+}
+
 // MMSCampaign represents an MMS campaign.
 type MMSCampaign struct {
 	PictureFileKey string    `json:"pictureFileKey"`

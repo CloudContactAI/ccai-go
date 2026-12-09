@@ -6,6 +6,7 @@ package sms
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 // Service is the SMS service for sending messages through the CCAI API.
@@ -83,4 +84,27 @@ func (s *Service) SendSingle(firstName, lastName, phone, message, title, customD
 	}
 
 	return s.Send([]Account{account}, message, title, senderPhone, options)
+}
+
+
+// SendToContact sends a single SMS (or MMS when pictureFileKey is not empty) to an existing contact.
+// contactID is the contact's ID (the contact's userClientId is also accepted by the API).
+func (s *Service) SendToContact(contactID, message, pictureFileKey string) (*Response, error) {
+	if contactID == "" {
+		return nil, fmt.Errorf("contact ID is required")
+	}
+	if message == "" {
+		return nil, fmt.Errorf("message is required")
+	}
+	endpoint := fmt.Sprintf("/v2/messages/contact/%s/send", url.PathEscape(contactID))
+	body := ContactMessageRequest{Message: message, PictureFileKey: pictureFileKey}
+	responseBody, err := s.client.Request("POST", endpoint, body, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to send SMS to contact: %w", err)
+	}
+	var response Response
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	return &response, nil
 }
