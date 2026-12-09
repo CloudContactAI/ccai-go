@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 
 	"github.com/cloudcontactai/ccai-go/src/pkg/ccai"
 )
@@ -37,4 +38,13 @@ func main() {
 	fmt.Printf("Status: %s\n", response.Status)
 	fmt.Printf("Campaign ID: %s\n", response.CampaignID)
 	fmt.Printf("Full Response: %+v\n", response)
+
+	// Send a single SMS to an existing contact
+	if contactID := os.Getenv("CCAI_TEST_CONTACT_ID"); contactID != "" {
+		sent, err := client.SMS.SendToContact(contactID, "Hello from the Go SDK!", "")
+		if err != nil {
+			log.Fatalf("Failed to send SMS to contact: %v", err)
+		}
+		fmt.Printf("Message sent to contact with ID: %s\n", sent.GetID())
+	}
 }

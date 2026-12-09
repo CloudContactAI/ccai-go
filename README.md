@@ -77,6 +77,33 @@ func main() {
 }
 ```
 
+#### Send a single email to an existing contact
+
+```go
+// senderEmail, senderName and replyEmail are optional ("" uses the account defaults)
+sent, err := client.Email.SendToContact(
+    "contact-id-123",
+    "Welcome",
+    "<p>Hello, thanks for joining!</p>",
+    "noreply@yourcompany.com", // senderEmail
+    "Your Company",            // senderName
+    "support@yourcompany.com", // replyEmail
+)
+if err != nil {
+    log.Fatalf("Failed to send email to contact: %v", err)
+}
+fmt.Printf("Email queued with message ID: %d (%s)\n", sent.MessageID, sent.Status)
+
+// List the senders available for the account
+senders, err := client.Email.GetSenders()
+if err != nil {
+    log.Fatalf("Failed to get senders: %v", err)
+}
+for _, s := range senders {
+    fmt.Printf("%s <%s> default=%v\n", s.SenderName, s.SenderEmail, s.Default)
+}
+```
+
 ### SMS
 
 ```go
@@ -152,6 +179,20 @@ func main() {
 
 	fmt.Printf("Campaign sent with ID: %s\n", campaignResponse.CampaignID)
 }
+```
+
+#### Send a single SMS/MMS to an existing contact
+
+```go
+// SMS to a contact (by contact ID)
+sent, err := client.SMS.SendToContact("contact-id-123", "Hello from the SDK!", "")
+if err != nil {
+    log.Fatalf("Failed to send SMS to contact: %v", err)
+}
+fmt.Printf("Message sent with ID: %s\n", sent.GetID())
+
+// MMS to a contact (pictureFileKey from the MMS upload workflow)
+_, err = client.SMS.SendToContact("contact-id-123", "Check this out!", "clientId/campaign/photo.png")
 ```
 
 ### SMS — Template-Controlled Accounts
@@ -773,6 +814,7 @@ response, err := client.SMS.Send(
 - Send SMS messages to single or multiple recipients
 - Send MMS messages with images (automatic S3 upload)
 - Send Email campaigns with HTML content
+- Send a single SMS/MMS or email to an existing contact (`SMS.SendToContact`, `Email.SendToContact`, `Email.GetSenders`)
 - Brand registration and management for TCR verification
 - Campaign registration and management for TCR carrier vetting
 - Manage contact opt-out preferences (SetDoNotText)

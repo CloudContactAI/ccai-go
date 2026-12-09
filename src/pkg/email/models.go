@@ -60,6 +60,38 @@ type EmailResponse struct {
 	Extra        map[string]interface{} `json:"-"`
 }
 
+// ContactEmailRequest is the request body for sending a single email to an existing contact.
+// The sender fields are optional; the account defaults are used when they are empty.
+type ContactEmailRequest struct {
+	Subject     string `json:"subject"`
+	Message     string `json:"message"`
+	SenderEmail string `json:"senderEmail,omitempty"`
+	SenderName  string `json:"senderName,omitempty"`
+	ReplyEmail  string `json:"replyEmail,omitempty"`
+}
+
+// ContactEmailResponse is the response of sending a single email to a contact.
+// The email is queued (PENDING) and delivered asynchronously.
+type ContactEmailResponse struct {
+	MessageID   int64  `json:"messageId"`
+	CampaignID  int64  `json:"campaignId"`
+	ContactID   string `json:"contactId"`
+	Email       string `json:"email"`
+	Subject     string `json:"subject"`
+	SenderEmail string `json:"senderEmail"`
+	SenderName  string `json:"senderName"`
+	ReplyEmail  string `json:"replyEmail"`
+	Status      string `json:"status"`
+}
+
+// EmailSender is a sender available for the account.
+type EmailSender struct {
+	SenderEmail string `json:"senderEmail"`
+	SenderName  string `json:"senderName"`
+	ReplyEmail  string `json:"replyEmail"`
+	Default     bool   `json:"default"`
+}
+
 // EmailOptions represents optional settings for email operations
 type EmailOptions struct {
 	// Timeout in seconds for the request

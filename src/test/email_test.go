@@ -259,3 +259,101 @@ func TestEmailProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailSendToContact(t *testing.T) {
+	var gotPath, gotAccount, gotClient string
+	var gotBody map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		gotAccount = r.Header.Get("AccountId")
+		gotClient = r.Header.Get("ClientId")
+		json.NewDecoder(r.Body).Decode(&gotBody)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"messageId": 11, "campaignId": 22, "contactId": "c 1", "email": "a@b.com",
+			"subject": "Hi", "senderEmail": "s@b.com", "senderName": "S", "replyEmail": "r@b.com", "status": "PENDING",
+		})
+	}))
+	defer server.Close()
+
+	svc := email.NewService(&testutil.TestClient{BaseURL: server.URL, FilesURL: server.URL})
+	res, err := svc.SendToContact("c 1", "Hi", "<p>Body</p>", "", "", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotPath != "/contacts/c%201/send" {
+		t.Errorf("unexpected path: %s", gotPath)
+	}
+	if gotAccount != "test-client" || gotClient != "test-client" {
+		t.Errorf("missing AccountId/ClientId headers: %q %q", gotAccount, gotClient)
+	}
+	if gotBody["subject"] != "Hi" || gotBody["message"] != "<p>Body</p>" {
+		t.Errorf("unexpected body: %v", gotBody)
+	}
+	for _, k := range []string{"senderEmail", "senderName", "replyEmail"} {
+		if _, ok := gotBody[k]; ok {
+			t.Errorf("%s must be omitted when empty", k)
+		}
+	}
+	if res.MessageID != 11 || res.CampaignID != 22 || res.Status != "PENDING" || res.Email != "a@b.com" {
+		t.Errorf("unexpected response: %+v", res)
+	}
+
+	if _, err := svc.SendToContact("c1", "Hi", "x", "s@b.com", "Sender", "r@b.com"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotBody["senderEmail"] != "s@b.com" || gotBody["senderName"] != "Sender" || gotBody["replyEmail"] != "r@b.com" {
+		t.Errorf("sender fields not sent: %v", gotBody)
+	}
+}
+
+func TestEmailSendToContactValidationAndErrors(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":"bad"}`))
+	}))
+	defer server.Close()
+
+	svc := email.NewService(&testutil.TestClient{BaseURL: server.URL, FilesURL: server.URL})
+	if _, err := svc.SendToContact("", "s", "m", "", "", ""); err == nil {
+		t.Error("expected error for empty contact ID")
+	}
+	if _, err := svc.SendToContact("c1", "", "m", "", "", ""); err == nil {
+		t.Error("expected error for empty subject")
+	}
+	if _, err := svc.SendToContact("c1", "s", "", "", "", ""); err == nil {
+		t.Error("expected error for empty message")
+	}
+	if calls != 0 {
+		t.Errorf("no HTTP call expected for invalid input, got %d", calls)
+	}
+	if _, err := svc.SendToContact("c1", "s", "m", "", "", ""); err == nil {
+		t.Error("expected error on HTTP 400")
+	}
+}
+
+func TestEmailGetSenders(t *testing.T) {
+	var gotPath, gotMethod, gotAccount string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotMethod, gotAccount = r.URL.Path, r.Method, r.Header.Get("AccountId")
+		json.NewEncoder(w).Encode([]map[string]interface{}{
+			{"senderEmail": "a@b.com", "senderName": "A", "replyEmail": "r@b.com", "default": true},
+			{"senderEmail": "c@d.com", "senderName": "C", "replyEmail": "r@d.com", "default": false},
+		})
+	}))
+	defer server.Close()
+
+	svc := email.NewService(&testutil.TestClient{BaseURL: server.URL, FilesURL: server.URL})
+	senders, err := svc.GetSenders()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotMethod != http.MethodGet || gotPath != "/contacts/senders" || gotAccount != "test-client" {
+		t.Errorf("unexpected request: %s %s %s", gotMethod, gotPath, gotAccount)
+	}
+	if len(senders) != 2 || senders[0].SenderEmail != "a@b.com" || !senders[0].Default || senders[1].Default {
+		t.Errorf("unexpected senders: %+v", senders)
+	}
+}
